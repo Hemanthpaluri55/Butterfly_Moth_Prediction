@@ -6,11 +6,15 @@ __pycache__/
 *.pyc
 .env
 
-dataset/
+dataset/*
+!dataset/README.md
+
 saved_models/
 *.pt
 *.pth
 
-outputs/
+outputs/*
+!outputs/README.md
+
 .DS_Store
 Thumbs.db
