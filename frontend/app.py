@@ -1,1038 +1,370 @@
-
-import streamlit as st
-import pandas as pd
-import plotly.express as px
-from PIL import Image
-from io import BytesIO
+import base64
 from datetime import datetime
 from html import escape
+from io import BytesIO
 
-from predictor import predict_image
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+from PIL import Image
 
+from predictor import MODEL_CONFIG, predict_image
 
-# --------------------------------------------------
-# PAGE CONFIGURATION
-# --------------------------------------------------
+DISPLAY_NAMES = {
+    "CNN-RNN": "RNN",
+    "CNN-LSTM": "LSTM",
+    "CNN-GRU": "GRU",
+}
 
 st.set_page_config(
-    page_title="LepidAI Studio",
+    page_title="Butterfly & Moth | Species Intelligence",
     page_icon="🦋",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-
-# --------------------------------------------------
-# CUSTOM DESIGN SYSTEM
-# --------------------------------------------------
-
-st.markdown("""
+# ------------------------------ THEME ------------------------------
+st.markdown(r"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
-
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root {
-    --bg: #0a0f1c;
-    --surface: #111a2b;
-    --surface2: #172338;
-    --border: #25334a;
-    --text: #f1f5f9;
-    --muted: #91a0b7;
-    --green: #6ee7b7;
-    --blue: #60a5fa;
-    --purple: #a78bfa;
+ --bg:#080e18; --panel:#101b29; --panel2:#142334; --line:#26394a;
+ --text:#edf5f2; --muted:#91a5ad; --mint:#83e0c1; --lime:#c7ed9c;
+ --blue:#8ab8e8; --gold:#e8c58b;
 }
-
-html, body, [class*="css"] {
-    font-family: 'DM Sans', sans-serif;
-}
-
-.stApp {
-    background:
-        radial-gradient(ellipse at 80% 0%, rgba(37,99,235,.10), transparent 35%),
-        radial-gradient(ellipse at 5% 20%, rgba(16,185,129,.07), transparent 30%),
-        var(--bg);
-    color: var(--text);
-}
-
-[data-testid="stHeader"] {
-    background: transparent;
-}
-
-[data-testid="stSidebar"] {
-    background: #0e1727;
-    border-right: 1px solid var(--border);
-}
-
-[data-testid="stSidebar"] > div:first-child {
-    padding-top: 1.8rem;
-}
-
-h1, h2, h3, h4 {
-    font-family: 'Outfit', sans-serif !important;
-    color: var(--text) !important;
-    letter-spacing: -.5px;
-}
-
-p, label {
-    color: #c0cada;
-}
-
-.block-container {
-    max-width: 1450px;
-    padding-top: 2rem;
-    padding-bottom: 4rem;
-}
-
-.brand {
-    font-family: 'Outfit', sans-serif;
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: -1px;
-    color: white;
-}
-
-.brand span {
-    color: var(--green);
-}
-
-.sidebar-caption {
-    color: #71819b;
-    font-size: 10px;
-    letter-spacing: 2px;
-    font-weight: 700;
-}
-
-.page-eyebrow {
-    color: var(--green);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 2.5px;
-    margin-bottom: 10px;
-}
-
-.page-title {
-    font-family: 'Outfit', sans-serif;
-    font-size: 36px;
-    font-weight: 700;
-    color: white;
-    letter-spacing: -1px;
-    line-height: 1.2;
-}
-
-.page-description {
-    color: var(--muted);
-    font-size: 14px;
-    margin-top: 9px;
-    margin-bottom: 25px;
-}
-
-.hero {
-    position: relative;
-    overflow: hidden;
-    background: linear-gradient(115deg, #172b49 0%, #18294a 48%, #123c3a 100%);
-    border: 1px solid #34516c;
-    border-radius: 22px;
-    padding: 38px;
-    margin-bottom: 28px;
-}
-
-.hero:after {
-    content: "🦋";
-    position: absolute;
-    right: 45px;
-    top: 20px;
-    font-size: 100px;
-    opacity: .18;
-}
-
-.hero-kicker {
-    color: #6ee7b7;
-    font-size: 11px;
-    letter-spacing: 2.5px;
-    font-weight: 700;
-}
-
-.hero-title {
-    font-family: 'Outfit', sans-serif;
-    color: white;
-    font-size: 37px;
-    font-weight: 700;
-    max-width: 620px;
-    line-height: 1.2;
-    margin: 14px 0;
-}
-
-.hero-description {
-    color: #c2d0e2;
-    font-size: 15px;
-    max-width: 560px;
-    line-height: 1.8;
-}
-
-.panel {
-    background: linear-gradient(145deg, #141f32, #101a2a);
-    border: 1px solid var(--border);
-    border-radius: 17px;
-    padding: 23px;
-    height: 100%;
-}
-
-.panel-label {
-    font-size: 10px;
-    letter-spacing: 1.8px;
-    color: #8394ae;
-    font-weight: 700;
-}
-
-.panel-value {
-    font-family: 'Outfit', sans-serif;
-    font-size: 29px;
-    color: white;
-    font-weight: 700;
-    margin-top: 9px;
-}
-
-.panel-note {
-    color: #7f91aa;
-    font-size: 12px;
-    margin-top: 5px;
-}
-
-.section-heading {
-    font-family: 'Outfit', sans-serif;
-    font-size: 21px;
-    font-weight: 600;
-    color: #f1f5f9;
-    margin: 25px 0 5px;
-}
-
-.section-subtitle {
-    color: #8796ad;
-    font-size: 13px;
-    margin-bottom: 18px;
-}
-
-.result-panel {
-    background: linear-gradient(130deg, #123b37, #14283d);
-    border: 1px solid #24665b;
-    border-radius: 18px;
-    padding: 25px;
-}
-
-.result-species {
-    font-family: 'Outfit', sans-serif;
-    color: #7aefc0;
-    font-size: 28px;
-    font-weight: 700;
-    margin-top: 9px;
-    overflow-wrap: anywhere;
-}
-
-.result-label {
-    color: #8ebcae;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 2px;
-}
-
-.model-chip {
-    display: inline-block;
-    color: #a5b4fc;
-    background: #202b49;
-    border: 1px solid #39466c;
-    border-radius: 20px;
-    padding: 6px 12px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.tip {
-    background: #17243a;
-    border-left: 3px solid #60a5fa;
-    padding: 13px 16px;
-    border-radius: 5px;
-    color: #b7c7dc;
-    font-size: 13px;
-}
-
-div[data-testid="stMetric"] {
-    background: #131e30;
-    border: 1px solid #26354b;
-    padding: 17px;
-    border-radius: 14px;
-}
-
-div[data-testid="stMetric"] label {
-    color: #8fa0b8 !important;
-}
-
-div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-    color: white;
-    font-family: 'Outfit', sans-serif;
-}
-
-.stButton > button {
-    background: linear-gradient(100deg, #0d9488, #2563eb);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    height: 46px;
-    font-weight: 700;
-    transition: all .2s ease;
-}
-
-.stButton > button:hover {
-    border: 1px solid #7dd3fc;
-    color: white;
-    transform: translateY(-2px);
-    box-shadow: 0 7px 20px rgba(37,99,235,.2);
-}
-
-.stDownloadButton > button {
-    background: #172338;
-    color: #dbeafe;
-    border: 1px solid #34445c;
-    border-radius: 9px;
-}
-
-div[data-baseweb="select"] > div {
-    background: #172338;
-    border-color: #34445c;
-}
-
-[data-testid="stFileUploader"] {
-    background: #121e30;
-    border: 1px dashed #455a76;
-    border-radius: 14px;
-    padding: 14px;
-}
-
-[data-testid="stFileUploader"] * {
-    color: #dbeafe;
-}
-
-.stProgress > div > div > div > div {
-    background: linear-gradient(90deg, #10b981, #60a5fa);
-}
-
-div[data-testid="stDataFrame"] {
-    border: 1px solid #283950;
-    border-radius: 12px;
-}
-
-hr {
-    border-color: #25334a;
-}
-
-footer {
-    visibility: hidden;
-}
-
+html,body,[class*="css"] {font-family:'DM Sans',sans-serif;}
+.stApp {background:radial-gradient(ellipse at 88% 0%,rgba(58,125,111,.15),transparent 32%),
+ radial-gradient(ellipse at 0% 35%,rgba(63,105,142,.12),transparent 30%),var(--bg);color:var(--text);}
+[data-testid="stHeader"]{background:transparent;}
+[data-testid="stSidebar"]{background:#0b1521;border-right:1px solid var(--line);}
+[data-testid="stSidebar"] > div:first-child{padding-top:1.4rem;}
+.block-container{max-width:1500px;padding-top:2rem;padding-bottom:4rem;}
+h1,h2,h3,h4{font-family:'Manrope',sans-serif!important;color:var(--text)!important;letter-spacing:-.5px;}
+p, label, .stMarkdown{color:#c3d0d1;}
+.brand{font-family:'Manrope';font-size:21px;font-weight:800;line-height:1.15;color:#f4fbf7;}
+.brand em{font-style:normal;color:var(--mint);}
+.brand-sub{font-size:9px;letter-spacing:2.4px;color:#789096;font-weight:700;margin-top:8px;}
+.nav-kicker,.eyebrow{font-size:10px;letter-spacing:2.2px;font-weight:800;color:var(--mint);}
+.page-title{font-family:'Manrope';font-size:36px;font-weight:800;letter-spacing:-1.5px;color:#f1f7f4;margin:4px 0;}
+.page-sub{color:var(--muted);font-size:14px;margin-bottom:24px;max-width:760px;line-height:1.7;}
+.hero{position:relative;overflow:hidden;border:1px solid #35534e;border-radius:25px;
+ background:linear-gradient(112deg,rgba(19,48,48,.98),rgba(17,38,53,.96) 58%,rgba(30,48,47,.95));
+ padding:38px 40px;margin-bottom:28px;min-height:240px;}
+.hero:after{content:'✦';position:absolute;right:8%;top:4%;font-size:160px;color:rgba(131,224,193,.09);}
+.hero-title{font-family:'Manrope';font-size:clamp(32px,4vw,52px);font-weight:800;line-height:1.08;max-width:700px;color:#f4faf7;margin:12px 0;}
+.hero-copy{max-width:650px;color:#b7cbca;line-height:1.8;font-size:14px;}
+.hero-tag{display:inline-block;border:1px solid #52786c;color:#b4ead6;border-radius:30px;padding:6px 11px;font-size:10px;letter-spacing:1.3px;font-weight:700;}
+.stat-card,.surface{background:linear-gradient(145deg,#132232,#0f1a27);border:1px solid var(--line);border-radius:18px;padding:20px;height:100%;}
+.stat-label{font-size:9px;letter-spacing:1.8px;color:#8fa8aa;font-weight:800;}
+.stat-value{font-family:'Manrope';font-size:29px;font-weight:800;color:#f2f8f5;margin-top:8px;}
+.stat-note{font-size:11px;color:#81999c;margin-top:4px;}
+.section-title{font-family:'Manrope';font-size:20px;font-weight:800;color:#eff8f4;margin:22px 0 5px;}
+.section-copy{font-size:12px;color:#91a5ad;margin-bottom:15px;}
+.result-card{background:linear-gradient(130deg,#153c39,#122b37);border:1px solid #37695e;border-radius:20px;padding:24px;}
+.result-name{font-family:'Manrope';font-size:30px;font-weight:800;color:#a7f0d2;line-height:1.2;margin:8px 0;}
+.result-kicker{font-size:9px;letter-spacing:2px;color:#a1cfc0;font-weight:800;}
+.pill{display:inline-block;background:#1d3540;border:1px solid #3b5c62;border-radius:30px;padding:6px 10px;color:#b9d9d2;font-size:10px;font-weight:700;}
+.tip{border-left:3px solid var(--mint);background:#12252b;padding:13px 16px;border-radius:4px;color:#b7cfca;font-size:12px;}
+.small-muted{color:#81969c;font-size:11px;}
+div[data-testid="stMetric"]{background:#132232;border:1px solid var(--line);border-radius:15px;padding:15px;}
+div[data-testid="stMetric"] label{color:#91a7aa!important;}
+div[data-testid="stMetric"] [data-testid="stMetricValue"]{font-family:'Manrope';color:#f2f8f5;}
+.stButton>button,.stDownloadButton>button{border-radius:11px;border:1px solid #47776c;background:linear-gradient(100deg,#246b5c,#285b68);color:white;font-weight:700;min-height:43px;transition:.2s;}
+.stButton>button:hover,.stDownloadButton>button:hover{border-color:var(--mint);color:white;transform:translateY(-1px);}
+div[data-baseweb="select"]>div{background:#142536;border-color:#354b5a;border-radius:10px;}
+[data-testid="stFileUploader"]{background:#122333;border:1px dashed #54766f;border-radius:16px;padding:12px;}
+[data-testid="stFileUploader"] *{color:#dce9e4;}
+.stProgress>div>div>div>div{background:linear-gradient(90deg,#5bb99b,#c7ed9c);}
+hr{border-color:#263a48;}
+footer{visibility:hidden;}
+[data-testid="stRadio"] label{color:#d2dfdb!important;}
 </style>
 """, unsafe_allow_html=True)
 
-
-# --------------------------------------------------
-# SESSION STATE
-# --------------------------------------------------
-
 if "history" not in st.session_state:
     st.session_state.history = []
-
-if "result" not in st.session_state:
-    st.session_state.result = None
-
-if "result_signature" not in st.session_state:
-    st.session_state.result_signature = None
+if "page" not in st.session_state:
+    st.session_state.page = "Overview"
+if "prediction" not in st.session_state:
+    st.session_state.prediction = None
 
 
-# --------------------------------------------------
-# REUSABLE FUNCTIONS
-# --------------------------------------------------
-
-def page_header(kicker, title, description):
-    st.markdown(f"""
-    <div class="page-eyebrow">{kicker}</div>
-    <div class="page-title">{title}</div>
-    <div class="page-description">{description}</div>
-    """, unsafe_allow_html=True)
+def go(page):
+    st.session_state.page = page
 
 
-def metric_card(label, value, note):
-    st.markdown(f"""
-    <div class="panel">
-        <div class="panel-label">{label}</div>
-        <div class="panel-value">{value}</div>
-        <div class="panel-note">{note}</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def make_chart(data, x, y, title, color):
-    fig = px.bar(
-        data,
-        x=x,
-        y=y,
-        orientation="h",
-        title=title,
-        color_discrete_sequence=[color],
-        text=x
+def header(kicker, title, subtitle):
+    st.markdown(
+        f'<div class="eyebrow">{escape(kicker)}</div>'
+        f'<div class="page-title">{escape(title)}</div>'
+        f'<div class="page-sub">{escape(subtitle)}</div>',
+        unsafe_allow_html=True,
     )
 
-    fig.update_traces(
-        texttemplate="%{text:.2f}%",
-        textposition="outside",
-        marker_line_width=0
+
+def stat(label, value, note):
+    st.markdown(
+        f'<div class="stat-card"><div class="stat-label">{escape(label)}</div>'
+        f'<div class="stat-value">{value}</div><div class="stat-note">{escape(note)}</div></div>',
+        unsafe_allow_html=True,
     )
 
+
+def chart_layout(fig, height=360):
     fig.update_layout(
         template="plotly_dark",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(
-            family="DM Sans",
-            color="#cbd5e1"
-        ),
-        title_font=dict(size=17, color="#f1f5f9"),
-        xaxis_title="Confidence (%)",
-        yaxis_title="",
-        xaxis=dict(
-            range=[0, min(110, max(100, data[x].max() * 1.2))],
-            gridcolor="#27364c"
-        ),
-        yaxis=dict(
-            gridcolor="rgba(0,0,0,0)"
-        ),
-        margin=dict(l=5, r=45, t=55, b=10),
-        height=310
+        font=dict(family="DM Sans", color="#c7d6d3"),
+        margin=dict(l=12, r=20, t=45, b=15),
+        height=height,
+        hoverlabel=dict(bgcolor="#142536", font_color="#eff8f4"),
     )
-
+    fig.update_xaxes(gridcolor="#263b49", zerolinecolor="#263b49")
+    fig.update_yaxes(gridcolor="#263b49", zerolinecolor="#263b49")
     return fig
 
 
-# --------------------------------------------------
-# SIDEBAR
-# --------------------------------------------------
-
+# ------------------------------ SIDEBAR ------------------------------
 with st.sidebar:
-
-    st.markdown(
-        '<div class="brand">🦋 Lepid<span>AI</span></div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="sidebar-caption">SPECIES INTELLIGENCE STUDIO</div>',
-        unsafe_allow_html=True
-    )
-
+    st.markdown('<div class="brand">WING<span style="color:#83e0c1">SCOPE</span> 🦋</div>'
+                '<div class="brand-sub">BUTTERFLY & MOTH INTELLIGENCE</div>', unsafe_allow_html=True)
     st.divider()
-
-    st.markdown("**WORKSPACE**")
-
-    page = st.radio(
-        "Navigation",
-        [
-            "Overview",
-            "Recognition Studio",
-            "Analytics",
-            "Prediction History",
-            "About"
-        ],
-        label_visibility="collapsed"
+    st.markdown('<div class="nav-kicker">WORKSPACE</div>', unsafe_allow_html=True)
+    st.radio(
+        "Navigate",
+        ["Overview", "Recognition Studio", "Model Analytics", "Prediction History", "About"],
+        key="page",
+        label_visibility="collapsed",
     )
-
     st.divider()
+    st.markdown('<div class="nav-kicker">SYSTEM</div>', unsafe_allow_html=True)
+    st.markdown('<span class="pill">PYTORCH</span> <span class="pill">CPU INFERENCE</span>', unsafe_allow_html=True)
+    st.caption("100 species · 7 evaluated / available architectures")
+    st.caption("Version 4.0 · Local application")
 
-    st.markdown("**MODEL STATUS**")
-    st.success("All 3 model files available")
 
+# ------------------------------ OVERVIEW ------------------------------
+if st.session_state.page == "Overview":
     st.markdown(
-        '<span class="model-chip">PYTORCH</span> '
-        '<span class="model-chip">CPU INFERENCE</span>',
-        unsafe_allow_html=True
+        '<div class="hero"><span class="hero-tag">DEEP LEARNING · COMPUTER VISION</span>'
+        '<div class="hero-title">A closer look at the<br>beauty of every wing.</div>'
+        '<div class="hero-copy">Identify butterfly and moth species from photographs using a collection '
+        'of deep learning architectures. Explore predictions, compare model performance and discover '
+        'the intelligence behind each result.</div></div>',
+        unsafe_allow_html=True,
     )
-
-    st.divider()
-
-    st.caption("BUTTERFLY & MOTH RECOGNITION")
-    st.caption("Version 1.0 · Local application")
-
-
-# --------------------------------------------------
-# OVERVIEW
-# --------------------------------------------------
-
-if page == "Overview":
-
-    st.markdown("""
-    <div class="hero">
-        <div class="hero-kicker">WELCOME TO LEPIDAI STUDIO</div>
-        <div class="hero-title">
-            Every wing tells a story.
-        </div>
-        <div class="hero-description">
-            Discover the fascinating world of butterflies and moths.
-            Identify species from photographs using deep learning
-            and explore model performance in one place.
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    page_header(
-        "PROJECT AT A GLANCE",
-        "Your recognition workspace",
-        "A snapshot of the dataset and trained models."
-    )
-
-    a, b, c = st.columns(3)
-
-    with a:
-        metric_card("SPECIES CLASSES", "100", "Unique categories")
-
-    with b:
-        metric_card("TOTAL IMAGES", "13,594", "Train, validation and test")
-
-    with c:
-        metric_card("BEST TEST ACCURACY", "62.60%", "CNN model")
-
-    st.markdown(
-        '<div class="section-heading">Explore the platform</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="section-subtitle">Choose where you want to begin.</div>',
-        unsafe_allow_html=True
-    )
-
+    header("PROJECT OVERVIEW", "Species intelligence, at a glance",
+           "A unified workspace for image recognition and model evaluation.")
+    cols = st.columns(4)
+    with cols[0]: stat("SPECIES CLASSES", "100", "Butterfly and moth categories")
+    with cols[1]: stat("TOTAL IMAGES", "13,594", "Across all dataset splits")
+    with cols[2]: stat("BEST TEST ACCURACY", "96.40%", "ResNet18 · 482 / 500 correct")
+    with cols[3]: stat("ARCHITECTURES", "7", "Evaluated models")
+    st.markdown('<div class="section-title">Explore the workspace</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-copy">Move from image identification to model-level insights.</div>', unsafe_allow_html=True)
     left, right = st.columns(2, gap="large")
-
     with left:
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-label">01 · IDENTIFICATION</div>
-            <h3>Recognition Studio</h3>
-            <p class="panel-note">
-                Upload a photograph, select a model and identify
-                a butterfly or moth species.
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        if st.button("Open Recognition Studio →", use_container_width=True):
-            st.session_state["requested_page"] = "Recognition Studio"
-            st.rerun()
-
+        st.markdown('<div class="surface"><span class="eyebrow">01 / IDENTIFY</span><h3>Recognition Studio</h3>'
+                    '<p class="small-muted">Upload an image, choose an architecture and inspect its top predictions.</p></div>',
+                    unsafe_allow_html=True)
+        st.button("Open Recognition Studio  →", use_container_width=True, on_click=go, args=("Recognition Studio",))
     with right:
-        st.markdown("""
-        <div class="panel">
-            <div class="panel-label">02 · MODEL INSIGHTS</div>
-            <h3>Analytics Dashboard</h3>
-            <p class="panel-note">
-                Compare model accuracy and explore the available
-                evaluation results.
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        if st.button("Explore Analytics →", use_container_width=True):
-            st.session_state["requested_page"] = "Analytics"
-            st.rerun()
-
-    st.markdown(
-        '<div class="tip">The CNN currently has the highest '
-        'measured test accuracy among the evaluated models.</div>',
-        unsafe_allow_html=True
-    )
+        st.markdown('<div class="surface"><span class="eyebrow">02 / COMPARE</span><h3>Model Analytics</h3>'
+                    '<p class="small-muted">Compare test accuracy, precision, recall and macro F1 across models.</p></div>',
+                    unsafe_allow_html=True)
+        st.button("Explore Model Analytics  →", use_container_width=True, on_click=go, args=("Model Analytics",))
+    st.markdown('<div class="tip">Evaluation note: the validation and test splits contain 500 images each '
+                '(five images per species). Interpret class-level scores cautiously.</div>', unsafe_allow_html=True)
 
 
-# --------------------------------------------------
-# RECOGNITION STUDIO
-# --------------------------------------------------
-
-elif page == "Recognition Studio":
-
-    page_header(
-        "AI IMAGE CLASSIFICATION",
-        "Recognition Studio",
-        "Upload an image and let your selected deep learning model analyze it."
-    )
-
-    upload_col, settings_col = st.columns(
-        [1.15, 0.85],
-        gap="large"
-    )
-
-    with upload_col:
-
-        st.markdown("### Image workspace")
-
-        uploaded_file = st.file_uploader(
-            "Drop an image or browse your computer",
-            type=["jpg", "jpeg", "png"],
-            key="studio_upload"
-        )
-
-        if uploaded_file:
-
-            image_bytes = uploaded_file.getvalue()
-            image_signature = str(hash(image_bytes))
-
-            image = Image.open(
-                BytesIO(image_bytes)
-            ).convert("RGB")
-
-            st.image(
-                image,
-                use_container_width=True
-            )
-
-            st.caption(
-                f"{uploaded_file.name} · "
-                f"{len(image_bytes) / 1024:.1f} KB"
-            )
-
+# ------------------------------ RECOGNITION ------------------------------
+elif st.session_state.page == "Recognition Studio":
+    header("IMAGE CLASSIFICATION", "Recognition Studio",
+           "Give the model a photograph. Explore the species it thinks it sees.")
+    left, right = st.columns([1.05, 0.95], gap="large")
+    with left:
+        st.markdown('<div class="section-title">01 · Image input</div>', unsafe_allow_html=True)
+        uploaded = st.file_uploader("Choose a butterfly or moth image", type=["jpg", "jpeg", "png"], key="image_upload")
+        image = None
+        image_signature = None
+        if uploaded:
+            raw = uploaded.getvalue()
+            image_signature = str(hash(raw))
+            image = Image.open(BytesIO(raw)).convert("RGB")
+            st.image(image, use_container_width=True, caption=uploaded.name)
         else:
-            image = None
-            image_signature = None
-
-            st.markdown("""
-            <div class="panel">
-                <h3>🖼️ Your image appears here</h3>
-                <p class="panel-note">
-                    Upload a clear butterfly or moth photograph.
-                    JPG, JPEG and PNG are supported.
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with settings_col:
-
-        st.markdown("### Model configuration")
-
-        selected_model = st.selectbox(
-            "Choose recognition model",
-            [
-                "CNN",
-                "Improved MLP",
-                "Basic MLP"
-            ]
-        )
-
-        model_info = {
-            "CNN": (
-                "Convolutional Neural Network",
-                "62.60% test accuracy"
-            ),
-            "Improved MLP": (
-                "Improved Multi-Layer Perceptron",
-                "24.20% test accuracy"
-            ),
-            "Basic MLP": (
-                "Baseline Multi-Layer Perceptron",
-                "Test accuracy not evaluated"
-            )
-        }
-
-        name, accuracy = model_info[selected_model]
-
-        st.markdown(f"""
-        <div class="panel">
-            <div class="panel-label">SELECTED ARCHITECTURE</div>
-            <h3>{name}</h3>
-            <div class="model-chip">{selected_model}</div>
-            <p class="panel-note">{accuracy}</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.write("")
-
-        analyze = st.button(
-            "✦  Analyze Image",
-            use_container_width=True
-        )
-
-        if st.button("Reset Workspace", use_container_width=True):
-            st.session_state.result = None
-            st.session_state.result_signature = None
+            st.markdown('<div class="surface"><h3>🖼️ Your image will appear here</h3>'
+                        '<p class="small-muted">Use a clear, well-lit image with the insect visible. '
+                        'JPG, JPEG and PNG are supported.</p></div>', unsafe_allow_html=True)
+    with right:
+        st.markdown('<div class="section-title">02 · Model configuration</div>', unsafe_allow_html=True)
+        model_names = ["ResNet18", "EfficientNet-B0", "CNN-LSTM", "CNN-GRU", "CNN-RNN", "CNN", "Improved MLP", "Basic MLP"]
+        selected = st.selectbox("Select architecture", model_names, index=0, format_func=lambda name: DISPLAY_NAMES.get(name, name))
+        config = MODEL_CONFIG[selected]
+        accuracy = "Not evaluated" if config["accuracy"] is None else f'{config["accuracy"]:.2f}% test accuracy'
+        st.markdown(f'<div class="surface"><span class="eyebrow">SELECTED ARCHITECTURE</span>'
+                    f'<h3>{escape(DISPLAY_NAMES.get(selected, selected))}</h3><span class="pill">{escape(config["family"])}</span>'
+                    f'<p class="small-muted" style="margin-top:14px">{accuracy}</p>'
+                    f'<p class="small-muted">Input resolution: {config["image_size"]} × {config["image_size"]}</p></div>',
+                    unsafe_allow_html=True)
+        st.caption("Only the selected model is loaded for inference to reduce CPU memory usage.")
+        run = st.button("✦  Analyze image", use_container_width=True, disabled=image is None)
+        if st.button("Clear result", use_container_width=True):
+            st.session_state.prediction = None
             st.rerun()
+        if run and image is not None:
+            try:
+                with st.spinner(f"Loading {DISPLAY_NAMES.get(selected, selected)} and analyzing the image on CPU..."):
+                    result = predict_image(image, selected)
+                st.session_state.prediction = {
+                    "signature": image_signature, "model": selected, "result": result,
+                }
+                st.session_state.history.append({
+                    "Time": datetime.now().strftime("%d %b %Y, %H:%M:%S"),
+                    "Model": DISPLAY_NAMES.get(selected, selected), "Predicted species": result["prediction"],
+                    "Confidence (%)": round(result["confidence"], 2),
+                    "Image": uploaded.name,
+                })
+            except Exception as exc:
+                st.error("Prediction could not be completed.")
+                st.exception(exc)
 
-        if analyze:
-
-            if image is None:
-                st.warning("Upload an image before starting analysis.")
-
-            else:
-                try:
-                    with st.spinner(
-                        f"Running {selected_model} inference..."
-                    ):
-                        result = predict_image(
-                            image,
-                            selected_model
-                        )
-
-                    st.session_state.result = result
-
-                    st.session_state.result_signature = (
-                        image_signature,
-                        selected_model
-                    )
-
-                    st.session_state.history.append({
-                        "time": datetime.now().strftime("%d %b %Y, %H:%M"),
-                        "model": selected_model,
-                        "species": result["prediction"],
-                        "confidence": result["confidence"]
-                    })
-
-                except Exception as error:
-                    st.error(f"Analysis failed: {error}")
-
-    # DISPLAY PREDICTION
-
-    if (
-        image is not None
-        and st.session_state.result is not None
-        and st.session_state.result_signature == (
-            image_signature,
-            selected_model
-        )
-    ):
-
-        result = st.session_state.result
-
+    saved = st.session_state.prediction
+    if saved and image is not None and saved["signature"] == image_signature and saved["model"] == selected:
+        result = saved["result"]
         st.divider()
-
-        page_header(
-            "ANALYSIS COMPLETE",
-            "Recognition result",
-            "Your model's highest-scoring species prediction."
-        )
-
-        result_col, confidence_col = st.columns(
-            [1.3, 0.7],
-            gap="large"
-        )
-
-        with result_col:
-
-            safe_species = escape(result["prediction"])
-
-            st.markdown(f"""
-            <div class="result-panel">
-                <div class="result-label">PREDICTED SPECIES</div>
-                <div class="result-species">🦋 {safe_species}</div>
-                <p class="panel-note">
-                    Identified using {selected_model}
-                </p>
-            </div>
-            """, unsafe_allow_html=True)
-
-        with confidence_col:
-
-            st.markdown("### Confidence")
-
-            st.metric(
-                "Model confidence",
-                f'{result["confidence"]:.2f}%'
-            )
-
-            st.progress(
-                min(max(result["confidence"] / 100, 0), 1)
-            )
-
-            st.caption(
-                "Softmax score; not a guarantee of correctness."
-            )
-
-        st.markdown(
-            '<div class="section-heading">Alternative predictions</div>',
-            unsafe_allow_html=True
-        )
-
-        st.markdown(
-            '<div class="section-subtitle">Top five species ranked by model score.</div>',
-            unsafe_allow_html=True
-        )
-
-        result_df = pd.DataFrame(result["top_predictions"])
-
-        chart = make_chart(
-            result_df.sort_values("confidence"),
-            "confidence",
-            "species",
-            "Species confidence ranking",
-            "#34d399"
-        )
-
-        st.plotly_chart(
-            chart,
-            use_container_width=True,
-            config={"displayModeBar": False}
-        )
-
-        with st.expander("View numerical prediction details"):
-
-            table = result_df.copy()
-
-            table["confidence"] = table["confidence"].map(
-                lambda value: f"{value:.2f}%"
-            )
-
-            st.dataframe(
-                table,
-                use_container_width=True,
-                hide_index=True
-            )
+        header("ANALYSIS COMPLETE", "The model's leading prediction",
+               "The confidence score is a model probability, not a guarantee of correctness.")
+        a, b = st.columns([1.15, 0.85], gap="large")
+        with a:
+            st.markdown(f'<div class="result-card"><div class="result-kicker">PREDICTED SPECIES</div>'
+                        f'<div class="result-name">🦋 {escape(result["prediction"])}</div>'
+                        f'<span class="pill">{escape(DISPLAY_NAMES.get(selected, selected))}</span></div>', unsafe_allow_html=True)
+        with b:
+            st.metric("Prediction confidence", f'{result["confidence"]:.2f}%')
+            st.progress(max(0.0, min(1.0, result["confidence"] / 100)))
+            st.caption("Softmax probability for the highest-scoring class.")
+        st.markdown('<div class="section-title">Top five candidate species</div>', unsafe_allow_html=True)
+        top = pd.DataFrame(result["top_predictions"])
+        fig = px.bar(top.sort_values("confidence"), x="confidence", y="species", orientation="h",
+                     text="confidence", color="confidence", color_continuous_scale=["#376d69", "#a8e7c8"])
+        fig.update_traces(texttemplate="%{text:.1f}%", textposition="outside", cliponaxis=False)
+        fig.update_layout(coloraxis_showscale=False, xaxis_title="Model confidence (%)", yaxis_title="",
+                          xaxis_range=[0, min(115, max(100, float(top["confidence"].max()) * 1.18))])
+        st.plotly_chart(chart_layout(fig, 320), use_container_width=True, config={"displayModeBar": False})
+        with st.expander("View prediction values"):
+            st.dataframe(top.style.format({"confidence": "{:.2f}%"}), use_container_width=True, hide_index=True)
 
 
-# --------------------------------------------------
-# ANALYTICS
-# --------------------------------------------------
-
-elif page == "Analytics":
-
-    page_header(
-        "PERFORMANCE INTELLIGENCE",
-        "Model Analytics",
-        "Explore the measured test performance of your trained models."
-    )
-
-    a, b, c = st.columns(3)
-
-    with a:
-        metric_card("IMPROVED MLP", "24.20%", "Test accuracy")
-
-    with b:
-        metric_card("CNN", "62.60%", "Test accuracy")
-
-    with c:
-        metric_card("CNN ADVANTAGE", "+38.40", "Percentage points")
-
-    st.markdown(
-        '<div class="section-heading">Architecture comparison</div>',
-        unsafe_allow_html=True
-    )
-
-    comparison = pd.DataFrame({
-        "Model": ["Improved MLP", "CNN"],
-        "Accuracy": [24.20, 62.60]
-    })
-
-    fig = px.bar(
-        comparison,
-        x="Model",
-        y="Accuracy",
-        text="Accuracy",
-        color="Model",
-        color_discrete_sequence=["#818cf8", "#34d399"]
-    )
-
-    fig.update_traces(
-        texttemplate="%{text:.2f}%",
-        textposition="outside"
-    )
-
-    fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        font_color="#dbeafe",
-        showlegend=False,
-        yaxis=dict(
-            title="Test accuracy (%)",
-            range=[0, 100],
-            gridcolor="#26354b"
-        ),
-        xaxis=dict(title=""),
-        margin=dict(l=10, r=15, t=35, b=10),
-        height=350
-    )
-
-    st.plotly_chart(
-        fig,
-        use_container_width=True,
-        config={"displayModeBar": False}
-    )
-
-    st.markdown(
-        '<div class="tip">Basic MLP has not been evaluated on the '
-        'test set, so it is intentionally excluded from this comparison.</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="section-heading">Evaluation context</div>',
-        unsafe_allow_html=True
-    )
-
-    a, b, c = st.columns(3)
-
-    a.metric("Test samples", "500")
-    b.metric("Species classes", "100")
-    c.metric("Images per class", "5")
-
-    st.caption(
-        "Class-level performance measures should be interpreted "
-        "cautiously because each species has only five test images."
-    )
+# ------------------------------ ANALYTICS ------------------------------
+elif st.session_state.page == "Model Analytics":
+    header("MODEL PERFORMANCE", "Seven architectures. One comparison.",
+           "Test-set metrics from the completed evaluation runs. Basic MLP is excluded because it has not been evaluated.")
+    names = ["ResNet18", "EfficientNet-B0", "CNN-LSTM", "CNN-GRU", "CNN-RNN", "CNN", "Improved MLP"]
+    rows = []
+    for name in names:
+        c = MODEL_CONFIG[name]
+        rows.append({"Model": DISPLAY_NAMES.get(name, name), "Test accuracy": c["accuracy"], "Precision": c["precision"],
+                     "Recall": c["recall"], "Macro F1": c["f1"], "Architecture": c["family"]})
+    df = pd.DataFrame(rows)
+    best = df.iloc[0]
+    cols = st.columns(4)
+    with cols[0]: stat("TOP MODEL", "ResNet18", "Highest measured test accuracy")
+    with cols[1]: stat("TEST ACCURACY", "96.40%", "482 correct predictions / 500")
+    with cols[2]: stat("CLOSEST MODEL", "EfficientNet", "96.00% test accuracy")
+    with cols[3]: stat("TEST SET", "500", "5 images per species")
+    st.markdown('<div class="section-title">Test accuracy leaderboard</div>', unsafe_allow_html=True)
+    acc_fig = px.bar(df.sort_values("Test accuracy"), x="Test accuracy", y="Model", orientation="h",
+                     text="Test accuracy", color="Test accuracy",
+                     color_continuous_scale=["#416d70", "#a8e7c8"])
+    acc_fig.update_traces(texttemplate="%{text:.2f}%", textposition="outside", cliponaxis=False)
+    acc_fig.update_layout(coloraxis_showscale=False, xaxis_title="Test accuracy (%)", yaxis_title="",
+                          xaxis_range=[0, 112])
+    st.plotly_chart(chart_layout(acc_fig, 390), use_container_width=True, config={"displayModeBar": False})
+    st.markdown('<div class="section-title">Metric comparison</div>', unsafe_allow_html=True)
+    metric_choice = st.selectbox("Choose evaluation metric", ["Precision", "Recall", "Macro F1"])
+    metric_fig = px.bar(df.sort_values(metric_choice), x=metric_choice, y="Model", orientation="h",
+                        text=metric_choice, color=metric_choice,
+                        color_continuous_scale=["#416d70", "#a8e7c8"])
+    metric_fig.update_traces(texttemplate="%{text:.3f}", textposition="outside", cliponaxis=False)
+    metric_fig.update_layout(coloraxis_showscale=False, xaxis_title=metric_choice, yaxis_title="",
+                             xaxis_range=[0, 1.12])
+    st.plotly_chart(chart_layout(metric_fig, 370), use_container_width=True, config={"displayModeBar": False})
+    st.markdown('<div class="section-title">Full evaluation table</div>', unsafe_allow_html=True)
+    st.dataframe(df.style.format({"Test accuracy": "{:.2f}%", "Precision": "{:.4f}",
+                                  "Recall": "{:.4f}", "Macro F1": "{:.4f}"}),
+                 use_container_width=True, hide_index=True)
+    st.download_button("Download model comparison CSV", df.to_csv(index=False).encode("utf-8"),
+                       "model_comparison.csv", "text/csv")
+    st.markdown('<div class="tip">ResNet18 leads EfficientNet-B0 by only 0.40 percentage points '
+                '(two images out of 500). This small difference should not be treated as decisive. '
+                'Each species has only five test images, so class-level metrics are sensitive to individual predictions.</div>',
+                unsafe_allow_html=True)
 
 
-# --------------------------------------------------
-# PREDICTION HISTORY
-# --------------------------------------------------
-
-elif page == "Prediction History":
-
-    page_header(
-        "SESSION ACTIVITY",
-        "Prediction History",
-        "Review predictions made during your current application session."
-    )
-
+# ------------------------------ HISTORY ------------------------------
+elif st.session_state.page == "Prediction History":
+    header("SESSION ACTIVITY", "Your prediction journal",
+           "A local session log of the images analyzed in this run of the application.")
     history = st.session_state.history
-
     if history:
-
-        history_df = pd.DataFrame(history)
-
-        a, b = st.columns(2)
-
-        a.metric("Predictions made", len(history))
-        b.metric(
-            "Most recent model",
-            history[-1]["model"]
-        )
-
-        st.markdown("### Recent predictions")
-
-        st.dataframe(
-            history_df.iloc[::-1],
-            use_container_width=True,
-            hide_index=True
-        )
-
-        csv = history_df.to_csv(index=False).encode("utf-8")
-
-        st.download_button(
-            "Download prediction history",
-            data=csv,
-            file_name="lepidai_prediction_history.csv",
-            mime="text/csv"
-        )
-
-        if st.button("Clear prediction history"):
+        df = pd.DataFrame(history)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Predictions made", len(df))
+        c2.metric("Models used", df["Model"].nunique())
+        c3.metric("Latest prediction", df.iloc[-1]["Predicted species"])
+        st.markdown('<div class="section-title">Recent activity</div>', unsafe_allow_html=True)
+        st.dataframe(df.iloc[::-1], use_container_width=True, hide_index=True)
+        st.download_button("Export prediction history", df.to_csv(index=False).encode("utf-8"),
+                           "butterfly_moth_prediction_history.csv", "text/csv")
+        if st.button("Clear session history"):
             st.session_state.history = []
             st.rerun()
-
+        st.caption("History is stored in Streamlit session state and is cleared when the session resets.")
     else:
-
-        st.markdown("""
-        <div class="panel">
-            <h3>No predictions yet</h3>
-            <p class="panel-note">
-                Your recognition activity will appear here
-                after your first successful prediction.
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown('<div class="surface"><h3>No predictions recorded yet</h3>'
+                    '<p class="small-muted">Your recognition activity will appear here after your first analysis.</p></div>',
+                    unsafe_allow_html=True)
+        st.button("Go to Recognition Studio →", on_click=go, args=("Recognition Studio",))
 
 
-# --------------------------------------------------
-# ABOUT
-# --------------------------------------------------
-
-elif page == "About":
-
-    page_header(
-        "ABOUT THE PLATFORM",
-        "Meet LepidAI Studio",
-        "A deep learning project for butterfly and moth species recognition."
-    )
-
-    st.markdown("""
-    <div class="panel">
-        <div class="panel-label">PROJECT OVERVIEW</div>
-        <h2>Understanding nature through AI.</h2>
-        <p class="panel-note">
-            LepidAI uses image classification models to identify
-            butterfly and moth species from uploaded photographs.
-            The application combines a PyTorch prediction pipeline
-            with an interactive Streamlit interface.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("### Technology stack")
-
+# ------------------------------ ABOUT ------------------------------
+elif st.session_state.page == "About":
+    header("THE PROJECT", "Butterfly & Moth Species Recognition",
+           "A computer-vision project exploring image classification across 100 butterfly and moth species.")
+    st.markdown('<div class="hero"><span class="hero-tag">VERSION 4.0 · PYTORCH</span>'
+                '<div class="hero-title">Understanding nature through AI.</div>'
+                '<div class="hero-copy">The system combines image preprocessing, deep learning model training, '
+                'quantitative evaluation and an interactive image-recognition interface.</div></div>',
+                unsafe_allow_html=True)
     a, b, c = st.columns(3)
-
-    a.metric("Deep Learning", "PyTorch")
-    b.metric("Interface", "Streamlit")
-    c.metric("Computer Vision", "Torchvision")
-
-    st.markdown("### Models developed")
-
-    st.markdown("""
-    - Basic Multi-Layer Perceptron
-    - Improved Multi-Layer Perceptron
-    - Convolutional Neural Network
-    """)
-
-    st.markdown("### Dataset")
-
-    a, b, c = st.columns(3)
-
-    a.metric("Training", "12,594")
-    b.metric("Validation", "500")
-    c.metric("Testing", "500")
-
-    st.markdown("### Project pipeline")
-
-    st.markdown("""
-    <div class="panel">
-        <p style="color:#6ee7b7;font-weight:700">
-            DATASET
-        </p>
-        <p>↓</p>
-        <p style="color:#60a5fa;font-weight:700">
-            IMAGE PREPROCESSING
-        </p>
-        <p>↓</p>
-        <p style="color:#a78bfa;font-weight:700">
-            MODEL TRAINING
-        </p>
-        <p>↓</p>
-        <p style="color:#fbbf24;font-weight:700">
-            MODEL EVALUATION
-        </p>
-        <p>↓</p>
-        <p style="color:#6ee7b7;font-weight:700">
-            LIVE SPECIES PREDICTION
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-# --------------------------------------------------
-# FOOTER
-# --------------------------------------------------
+    a.metric("Training images", "12,594")
+    b.metric("Validation images", "500")
+    c.metric("Test images", "500")
+    st.markdown('<div class="section-title">Implemented architectures</div>', unsafe_allow_html=True)
+    arch = pd.DataFrame([
+        ("MLP", "Baseline fully connected network"),
+        ("Improved MLP", "Enhanced fully connected network"),
+        ("CNN", "Convolutional neural network"),
+        ("ResNet18", "Residual transfer-learning model"),
+        ("EfficientNet-B0", "Efficient convolutional transfer-learning model"),
+        ("RNN", "CNN feature extractor with recurrent sequence model"),
+        ("LSTM", "CNN feature extractor with LSTM sequence model"),
+        ("GRU", "CNN feature extractor with GRU sequence model"),
+    ], columns=["Architecture", "Description"])
+    st.dataframe(arch, use_container_width=True, hide_index=True)
+    st.markdown('<div class="section-title">Technology</div>', unsafe_allow_html=True)
+    tech = st.columns(4)
+    tech[0].metric("Deep learning", "PyTorch")
+    tech[1].metric("Interface", "Streamlit")
+    tech[2].metric("Image tools", "Torchvision")
+    tech[3].metric("Visualization", "Plotly")
+    st.markdown('<div class="tip">The CNN-RNN, CNN-LSTM and CNN-GRU models are hybrid CNN-recurrent architectures, '
+                'not standalone recurrent networks.</div>', unsafe_allow_html=True)
 
 st.divider()
-
-st.markdown(
-    """
-    <div style="text-align:center;padding:10px 0 20px">
-        <div style="color:#6ee7b7;font-size:12px;font-weight:700">
-            🦋 LEPIDAI STUDIO
-        </div>
-        <div style="color:#718096;font-size:11px;margin-top:5px">
-            Butterfly & Moth Species Recognition ·
-            Built with PyTorch and Streamlit
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown('<div style="text-align:center;color:#82999b;font-size:10px;letter-spacing:1.5px">'
+            '🦋  BUTTERFLY & MOTH SPECIES RECOGNITION  ·  POWERED BY PYTORCH  ·  VERSION 4.0</div>',
+            unsafe_allow_html=True)
